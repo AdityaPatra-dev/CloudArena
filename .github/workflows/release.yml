@@ -1,0 +1,48 @@
+name: CloudArena Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+jobs:
+  release:
+    name: Build & Publish CloudArena Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build Wheel & Source Archives
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --outdir dist-pkg
+          VERSION="${GITHUB_REF_NAME:-v1.0.0}"
+          PKG_DIR="cloudarena-${VERSION}"
+          mkdir -p "${PKG_DIR}"
+          rsync -a --exclude='.git' --exclude='.env' --exclude='__pycache__' \
+            --exclude='.cloudarena' --exclude='dist-pkg' --exclude='build' \
+            . "${PKG_DIR}/"
+          chmod +x "${PKG_DIR}/install.sh" install.sh
+          tar -czf "cloudarena-${VERSION}.tar.gz" "${PKG_DIR}"
+          zip -r "cloudarena-${VERSION}.zip" "${PKG_DIR}" > /dev/null
+          sha256sum "cloudarena-${VERSION}.tar.gz" "cloudarena-${VERSION}.zip" install.sh dist-pkg/* > SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            cloudarena-*.tar.gz
+            cloudarena-*.zip
+            install.sh
+            dist-pkg/*
+            SHA256SUMS
